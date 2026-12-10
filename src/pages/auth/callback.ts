@@ -16,6 +16,7 @@ export const GET: APIRoute = async ({ cookies, url, redirect }) => {
     if (member?.consent_version !== CONSENT_VERSION) {
       return redirect(`/consent?next=${encodeURIComponent(next)}`, 302);
     }
+    if (!member?.onboarded_at) return redirect(`/onboarding?next=${encodeURIComponent(next)}`, 302);
     return redirect(next, 302);
   } catch (e) {
     console.error('Google login callback failed:', e);

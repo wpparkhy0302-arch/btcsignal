@@ -20,5 +20,6 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     plan: member?.plan ?? null,
     expires_at: admin ? null : member?.expires_at ?? null,
     consentNeeded: member?.consent_version !== CONSENT_VERSION,
+    profile: member ? { experience: member.experience, coins: member.coins, trade_style: member.trade_style, leverage: member.leverage } : null,
   });
 };

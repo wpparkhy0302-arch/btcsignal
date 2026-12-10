@@ -57,3 +57,11 @@ alter table redeem_codes   enable row level security;
 alter table orders         enable row level security;
 
 insert into admins(email) values ('dety0302@gmail.com') on conflict do nothing;
+
+-- 트레이딩 스타일 설정 (온보딩)
+alter table members add column if not exists experience text;
+alter table members add column if not exists coins text[];
+alter table members add column if not exists trade_style text;
+alter table members add column if not exists leverage text;
+alter table members add column if not exists goal text;
+alter table members add column if not exists onboarded_at timestamptz;

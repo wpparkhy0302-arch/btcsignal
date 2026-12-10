@@ -340,6 +340,12 @@ function renderAccountBar() {
   if (me.consentNeeded) { location.href = '/consent?next=/analyzer'; return; }
   if (me.access === 'suspended') { showGate('Account suspended', 'Please contact support on Telegram.', false); document.getElementById('lgBtn').style.display='none'; return; }
   isTrial = me.access !== 'full';
+  // 온보딩에서 고른 스타일·코인으로 기본 화면 설정
+  const P = me.profile || {};
+  const TF_BY_STYLE = { scalp: '15m', swing: '4h', long: '1d' };
+  if (TF_BY_STYLE[P.trade_style]) { tf = TF_BY_STYLE[P.trade_style]; const t = document.getElementById('tfSelect'); if (t) t.value = tf; }
+  if (P.coins && P.coins[0]) { symbol = P.coins[0]; const sEl = document.getElementById('symSelect'); if (sEl) sEl.value = symbol; }
+  window.HIGH_LEVERAGE = P.leverage === 'gt5';
   document.getElementById('licenseGate').classList.add('hidden');
   renderAccountBar();
   init();
@@ -578,7 +584,8 @@ function renderAnalysis(sig, ticker) {
       <div class="trial-banner-text">🔍 <span>Free Trial</span> — Entry price, target, stop loss, and full analysis available after purchase</div>
       <button class="trial-banner-btn" onclick="showLicenseGate()">Buy Now</button>
     </div>` : '';
-  document.getElementById('analysisArea').innerHTML = trialBanner + html;
+  const levWarn = window.HIGH_LEVERAGE ? `<div class="trial-banner" style="border-color:var(--short,#f04452)"><div class="trial-banner-text">⚠️ <span style="color:#f04452">High leverage</span> — a small move against you can liquidate your position. Always set the stop-loss before entering.</div></div>` : '';
+  document.getElementById('analysisArea').innerHTML = levWarn + trialBanner + html;
 }
 
 // ════════════════════════════════════════
