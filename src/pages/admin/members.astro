@@ -4,7 +4,7 @@ import { isAdminRequest } from '../../lib/admin';
 if (!(await isAdminRequest(Astro.cookies))) return Astro.redirect('/login?next=/admin/members');
 ---
 <Simple title="회원 관리">
-<style>
+<style is:global>
   .wrap{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
   .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
@@ -35,7 +35,7 @@ if (!(await isAdminRequest(Astro.cookies))) return Astro.redirect('/login?next=/
   </div>
 
   <div class="stats">
-    <div class="stat"><b id="sActive">-</b><span>이용 중 회원</span></div>
+    <div class="stat"><b id="sActive">-</b><span>이용 중 회원 (관리자 제외)</span></div>
     <div class="stat"><b id="sDemo">-</b><span>데모 회원 (결제 전)</span></div>
     <div class="stat"><b id="sConv">-</b><span>전환율 (결제한 적 있는 회원 / 전체)</span></div>
     <div class="stat"><b id="sMk">-</b><span>마케팅 수신 동의</span></div>
@@ -76,17 +76,20 @@ const now = () => Date.now();
 const day = s => s ? new Date(s).toISOString().slice(0,10) : '-';
 const ago = s => { if(!s) return '-'; const m=(now()-new Date(s))/60000; return m<60?Math.round(m)+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'; };
 const SRC = { payment:'결제', admin:'관리자 지급', code:'코드' };
-function cat(m){ if(m.status==='suspended') return 'suspended'; if(!m.expires_at) return 'demo'; return new Date(m.expires_at)>now()?'active':'expired'; }
+const isAdm = m => D.admins.includes(m.email);
+function cat(m){ if(isAdm(m)) return 'active'; if(m.status==='suspended') return 'suspended'; if(!m.expires_at) return 'demo'; return new Date(m.expires_at)>now()?'active':'expired'; }
 async function api(body){ return (await fetch('/api/admin/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json(); }
 async function load(){
   D = await (await fetch('/api/admin/members',{cache:'no-store'})).json();
   if(!D.ok){ document.body.innerHTML='<p style="padding:40px">권한이 없습니다.</p>'; return; }
   const ms = D.members, paidUsers = new Set(D.paidOrders.map(o=>o.user_id));
+  const customers = ms.filter(m=>!isAdm(m));
   const c = {active:0,demo:0,expired:0,suspended:0}; ms.forEach(m=>c[cat(m)]++);
-  document.getElementById('sActive').textContent = c.active;
+  const activeCustomers = customers.filter(m=>cat(m)==='active').length;
+  document.getElementById('sActive').textContent = activeCustomers;
   document.getElementById('sDemo').textContent = c.demo;
-  document.getElementById('sConv').textContent = ms.length ? Math.round(paidUsers.size/ms.length*100)+'%' : '0%';
-  document.getElementById('sMk').textContent = ms.filter(m=>m.consent_marketing).length;
+  document.getElementById('sConv').textContent = customers.length ? Math.round(customers.filter(m=>paidUsers.has(m.user_id)).length/customers.length*100)+'%' : '0%';
+  document.getElementById('sMk').textContent = customers.filter(m=>m.consent_marketing).length;
   const T = [['active','이용 중',c.active],['demo','데모 회원',c.demo],['expired','만료',c.expired],['suspended','정지',c.suspended]];
   document.getElementById('tabs').innerHTML = T.map(([k,l,n])=>`<button class="tab ${k===TAB?'on':''}" onclick="TAB='${k}';load()">${l} ${n}</button>`).join('');
   document.getElementById('pendingBox').innerHTML = D.pending.length ? '<div style="margin-top:12px;font-size:12px;color:var(--text3)">가입 대기 지급: ' + D.pending.map(p=>`${p.email} (${p.months}개월) <a href="#" onclick="delPending('${p.id}');return false">취소</a>`).join(' · ') + '</div>' : '';
@@ -98,12 +101,12 @@ function render(){
   document.getElementById('tb').innerHTML = rows.length ? rows.map(m=>`<tr>
     <td class="e">${m.email}${D.admins.includes(m.email)?' <span class="pill">관리자</span>':''}</td>
     <td>${day(m.created_at)}</td><td>${ago(m.last_seen_at)}</td><td>${m.demo_views||0}회</td>
-    <td>${day(m.expires_at)}</td><td>${SRC[m.source]||'-'}</td><td>${m.consent_marketing?'✓':''}</td>
-    <td style="white-space:nowrap">
+    <td>${isAdm(m)?'무제한':day(m.expires_at)}</td><td>${isAdm(m)?'관리자':(SRC[m.source]||'-')}</td><td>${m.consent_marketing?'✓':''}</td>
+    <td style="white-space:nowrap">${isAdm(m)?'':`
       <button class="b s" onclick="quick('${m.email}')">+기간</button>
       <button class="b g s" onclick="setExp('${m.user_id}','${day(m.expires_at)}')">만료일</button>
       ${m.status==='suspended'?`<button class="b g s" onclick="act('unsuspend','${m.user_id}')">정지해제</button>`:`<button class="b r s" onclick="act('suspend','${m.user_id}')">정지</button>`}
-      ${cat(m)==='active'?`<button class="b r s" onclick="if(confirmRevoke())act('revoke','${m.user_id}')">회수</button>`:''}
+      ${cat(m)==='active'?`<button class="b r s" onclick="if(confirmRevoke())act('revoke','${m.user_id}')">회수</button>`:''}`}
     </td></tr>`).join('') : '<tr><td colspan="8" style="text-align:center;padding:24px">없음</td></tr>';
 }
 function renderCodes(){
