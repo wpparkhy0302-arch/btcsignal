@@ -29,8 +29,8 @@ h1{font-size:28px;font-weight:800;margin-bottom:10px;}
   <h1>Payment Received!</h1>
   <p class="sub" id="subText">We're confirming your payment on the blockchain.<br>Your license key will appear here automatically.</p>
   <div class="key-box">
-    <div class="key-label">Your License Key</div>
-    <div class="key-val" id="licenseKey">Loading...</div>
+    <div class="key-label">Membership</div>
+    <div class="key-val" id="licenseKey">Confirming...</div>
   </div>
   <div class="info" id="infoText">
     ⏳ This usually takes 1–10 minutes. Keep this page open.<br>
@@ -39,41 +39,29 @@ h1{font-size:28px;font-weight:800;margin-bottom:10px;}
   <a class="btn" href="/analyzer">Go to Analyzer →</a>
 </div>
 <script>
-const params = new URLSearchParams(window.location.search);
-const order = params.get('order');
-const keyEl = document.getElementById('licenseKey');
+const order = new URLSearchParams(location.search).get('order');
+const statusEl = document.getElementById('licenseKey');
 const subEl = document.getElementById('subText');
 const infoEl = document.getElementById('infoText');
 const SUPPORT = '<a href="https://t.me/BTC_SIGNAL_AI" style="color:var(--green)">Telegram support</a>';
-
 let tries = 0;
 async function poll() {
   tries++;
   try {
-    const res = await fetch('/api/license/claim?order=' + encodeURIComponent(order));
-    const data = await res.json();
-    if (data.status === 'ready') {
-      keyEl.textContent = data.key;
-      subEl.innerHTML = 'Your license key is ready.<br>Copy it and use it to access BTC Signal AI.';
-      infoEl.innerHTML = '🔐 Save this key now. It\'s shown only on this page.<br>Enter it on the analyzer page to get started.';
+    const res = await fetch('/api/order/status?order=' + encodeURIComponent(order));
+    const d = await res.json();
+    if (d.status === 'paid') {
+      statusEl.textContent = 'Active until ' + new Date(d.expires_at).toLocaleDateString();
+      subEl.innerHTML = 'Your account is upgraded.<br>Full analysis is now unlocked.';
+      infoEl.innerHTML = '✅ Next time, just sign in with the same Google account.';
       return;
     }
+    if (d.status === 'login') { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); return; }
   } catch (e) {}
-  if (tries < 120) {           // 10초마다, 최대 20분
-    keyEl.textContent = 'Confirming payment...';
-    setTimeout(poll, 10000);
-  } else {
-    keyEl.textContent = 'Still confirming';
-    infoEl.innerHTML = 'Your payment is taking longer than usual. Contact ' + SUPPORT + ' with this order ID:<br><code>' + order + '</code>';
-  }
+  if (tries < 120) setTimeout(poll, 10000);
+  else infoEl.innerHTML = 'Your payment is taking longer than usual. Contact ' + SUPPORT + ' with this order ID:<br><code>' + order + '</code>';
 }
-
-if (order) {
-  poll();
-} else {
-  keyEl.textContent = 'Order not found';
-  infoEl.innerHTML = 'Please contact ' + SUPPORT + ' with your payment ID.';
-}
+if (order) poll(); else statusEl.textContent = 'Order not found';
 </script>
 </body>
 </html>

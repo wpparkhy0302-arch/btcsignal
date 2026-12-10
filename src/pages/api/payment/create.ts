@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { randomBytes } from 'crypto';
+import { getMe } from '../../../lib/auth';
+import { db, CONSENT_VERSION } from '../../../lib/db';
 
 const PLANS: Record<string, { amount: number; months: number; label: string }> = {
   '1month':  { amount: 39,  months: 1,  label: '1 Month' },
@@ -7,34 +9,39 @@ const PLANS: Record<string, { amount: number; months: number; label: string }> =
   '12month': { amount: 249, months: 12, label: '12 Months' },
 };
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   const NOWPAYMENTS_API_KEY = process.env.NOWPAYMENTS_API_KEY;
-  const BASE_URL = process.env.PUBLIC_BASE_URL;
+  const BASE_URL = process.env.PUBLIC_BASE_URL || url.origin;
 
   const plan = url.searchParams.get('plan') || '';
   const planData = PLANS[plan];
+  if (!planData) return new Response('Invalid plan', { status: 400 });
 
-  if (!planData) {
-    return new Response('Invalid plan', { status: 400 });
-  }
+  // 결제는 로그인한 계정에 연결됨
+  const me = await getMe(cookies);
+  const here = `/api/payment/create?plan=${plan}`;
+  if (!me) return redirect(`/login?next=${encodeURIComponent(here)}`, 302);
+  if (me.member?.consent_version !== CONSENT_VERSION) return redirect(`/consent?next=${encodeURIComponent(here)}`, 302);
 
   if (!NOWPAYMENTS_API_KEY) {
     console.error('Missing NOWPAYMENTS_API_KEY');
     return new Response('Server configuration error', { status: 500 });
   }
 
-  // 추측 불가능한 주문번호: 결제 완료 페이지가 이걸로 키를 조회함
   const orderId = `btcai_${plan}_${Date.now()}_${randomBytes(8).toString('hex')}`;
+  const { error: orderError } = await db.from('orders').insert({
+    order_id: orderId, user_id: me.user.id, email: me.user.email,
+    plan, months: planData.months, amount: planData.amount,
+  });
+  if (orderError) {
+    console.error('Order save failed:', orderError.message);
+    return new Response('Could not start checkout. Please try again in a minute.', { status: 503 });
+  }
 
-  let step = 'init';
   try {
-    step = 'fetch';
     const res = await fetch('https://api.nowpayments.io/v1/invoice', {
       method: 'POST',
-      headers: {
-        'x-api-key': NOWPAYMENTS_API_KEY,
-        'Content-Type': 'application/json',
-      },
+      headers: { 'x-api-key': NOWPAYMENTS_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         price_amount: planData.amount,
         price_currency: 'usd',
@@ -48,28 +55,19 @@ export const GET: APIRoute = async ({ url }) => {
         is_fee_paid_by_user: false,
       }),
     });
-
-    step = 'json';
     const text = await res.text();
-    console.log('NOWPayments raw response:', res.status, text.substring(0, 500));
+    console.log('NOWPayments raw response:', res.status, text.substring(0, 300));
     const data = JSON.parse(text);
-
     if (!res.ok || !data.invoice_url) {
-      console.error('NOWPayments error:', JSON.stringify(data));
-      return new Response(JSON.stringify({ error: 'Payment creation failed', detail: data }), {
-        status: 500, headers: { 'Content-Type': 'application/json' }
+      return new Response(JSON.stringify({ error: 'Payment creation failed' }), {
+        status: 500, headers: { 'Content-Type': 'application/json' },
       });
     }
-
-    return new Response(null, {
-      status: 302,
-      headers: { Location: data.invoice_url }
-    });
-
+    return redirect(data.invoice_url, 302);
   } catch (e) {
-    console.error(`Payment error at step [${step}]:`, String(e));
-    return new Response(JSON.stringify({ error: String(e), step }), {
-      status: 500, headers: { 'Content-Type': 'application/json' }
+    console.error('Payment error:', String(e));
+    return new Response(JSON.stringify({ error: 'Payment creation failed' }), {
+      status: 500, headers: { 'Content-Type': 'application/json' },
     });
   }
 };

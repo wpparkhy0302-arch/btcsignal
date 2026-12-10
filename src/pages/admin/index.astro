@@ -1,5 +1,6 @@
 ---
 import { createHmac } from 'crypto';
+import { getMe } from '../../lib/auth';
 
 const adminPassword = import.meta.env.ADMIN_PASSWORD ?? '';
 const sessionCookie = Astro.cookies.get('admin_session')?.value ?? '';
@@ -8,6 +9,12 @@ let isAuthenticated = false;
 if (adminPassword && sessionCookie) {
   const expected = createHmac('sha256', adminPassword).update('admin-session').digest('hex');
   isAuthenticated = sessionCookie === expected;
+}
+
+// 관리자로 등록된 구글 계정이면 비밀번호 없이 입장
+if (!isAuthenticated) {
+  const me = await getMe(Astro.cookies);
+  isAuthenticated = !!me?.admin;
 }
 
 if (!isAuthenticated) {
@@ -250,7 +257,7 @@ if (!isAuthenticated) {
       </div>
       <div class="topbar-right">
         <div class="admin-badge">ADMIN</div>
-        <a href="/api/admin/logout"><button class="btn-logout">Log out</button></a>
+        <a href="/admin/members"><button class="btn-logout" style="margin-right:8px;border-color:#06b66b;color:#06b66b">Members (Google)</button></a><a href="/api/admin/logout"><button class="btn-logout">Log out</button></a>
       </div>
     </div>
 
