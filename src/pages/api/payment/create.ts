@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { randomBytes } from 'crypto';
 
 const PLANS: Record<string, { amount: number; months: number; label: string }> = {
   '1month':  { amount: 39,  months: 1,  label: '1 Month' },
@@ -22,6 +23,9 @@ export const GET: APIRoute = async ({ url }) => {
     return new Response('Server configuration error', { status: 500 });
   }
 
+  // 추측 불가능한 주문번호: 결제 완료 페이지가 이걸로 키를 조회함
+  const orderId = `btcai_${plan}_${Date.now()}_${randomBytes(8).toString('hex')}`;
+
   let step = 'init';
   try {
     step = 'fetch';
@@ -35,10 +39,10 @@ export const GET: APIRoute = async ({ url }) => {
         price_amount: planData.amount,
         price_currency: 'usd',
         pay_currency: 'usdttrc20',
-        order_id: `btcai_${plan}_${Date.now()}`,
+        order_id: orderId,
         order_description: `BTC Signal AI - ${planData.label}`,
         ipn_callback_url: `${BASE_URL}/api/payment/webhook`,
-        success_url: `${BASE_URL}/payment/success`,
+        success_url: `${BASE_URL}/payment/success?order=${orderId}`,
         cancel_url: `${BASE_URL}/#pricing`,
         is_fixed_rate: false,
         is_fee_paid_by_user: false,

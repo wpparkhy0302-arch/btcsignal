@@ -26,26 +26,53 @@ h1{font-size:28px;font-weight:800;margin-bottom:10px;}
 <body>
 <div class="card">
   <div class="icon">🎉</div>
-  <h1>Payment Successful!</h1>
-  <p class="sub">Your license key has been generated.<br>Copy it and use it to access BTC Signal AI.</p>
+  <h1>Payment Received!</h1>
+  <p class="sub" id="subText">We're confirming your payment on the blockchain.<br>Your license key will appear here automatically.</p>
   <div class="key-box">
     <div class="key-label">Your License Key</div>
     <div class="key-val" id="licenseKey">Loading...</div>
   </div>
-  <div class="info">
-    ✉️ A confirmation email with your key has been sent.<br>
-    🔐 Enter this key on the analyzer page to get started.
+  <div class="info" id="infoText">
+    ⏳ This usually takes 1–10 minutes. Keep this page open.<br>
+    🔐 Save your key somewhere safe. It's shown only on this page.
   </div>
   <a class="btn" href="/analyzer">Go to Analyzer →</a>
 </div>
 <script>
-// URL 파라미터에서 키 가져오기 (결제 완료 후 리다이렉트 시 전달)
 const params = new URLSearchParams(window.location.search);
-const key = params.get('key');
-if (key) {
-  document.getElementById('licenseKey').textContent = key;
+const order = params.get('order');
+const keyEl = document.getElementById('licenseKey');
+const subEl = document.getElementById('subText');
+const infoEl = document.getElementById('infoText');
+const SUPPORT = '<a href="https://t.me/BTC_SIGNAL_AI" style="color:var(--green)">Telegram support</a>';
+
+let tries = 0;
+async function poll() {
+  tries++;
+  try {
+    const res = await fetch('/api/license/claim?order=' + encodeURIComponent(order));
+    const data = await res.json();
+    if (data.status === 'ready') {
+      keyEl.textContent = data.key;
+      subEl.innerHTML = 'Your license key is ready.<br>Copy it and use it to access BTC Signal AI.';
+      infoEl.innerHTML = '🔐 Save this key now. It\'s shown only on this page.<br>Enter it on the analyzer page to get started.';
+      return;
+    }
+  } catch (e) {}
+  if (tries < 120) {           // 10초마다, 최대 20분
+    keyEl.textContent = 'Confirming payment...';
+    setTimeout(poll, 10000);
+  } else {
+    keyEl.textContent = 'Still confirming';
+    infoEl.innerHTML = 'Your payment is taking longer than usual. Contact ' + SUPPORT + ' with this order ID:<br><code>' + order + '</code>';
+  }
+}
+
+if (order) {
+  poll();
 } else {
-  document.getElementById('licenseKey').textContent = 'Check your email for the key';
+  keyEl.textContent = 'Order not found';
+  infoEl.innerHTML = 'Please contact ' + SUPPORT + ' with your payment ID.';
 }
 </script>
 </body>

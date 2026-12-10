@@ -43,11 +43,18 @@ export const POST: APIRoute = async ({ request }) => {
     let key = '';
     for (let attempt = 0; attempt < 10; attempt++) {
       const candidate = generateKey();
-      const { data } = await supabase
+      const { data, error: lookupError } = await supabase
         .from('licenses')
         .select('key')
         .eq('key', candidate)
         .maybeSingle();
+      if (lookupError) {
+        console.error('Supabase lookup error:', lookupError.message);
+        return json({
+          ok: false,
+          msg: `DB 연결 실패: ${lookupError.message} (Supabase 프로젝트가 일시정지됐는지, SUPABASE_URL이 맞는지 확인하세요)`,
+        }, 502);
+      }
       if (!data) { key = candidate; break; }
     }
 
@@ -74,6 +81,7 @@ export const POST: APIRoute = async ({ request }) => {
         : '영구',
     });
   } catch (e) {
+    console.error('License issue error:', e);
     return json({ ok: false, msg: '서버 오류' }, 500);
   }
 };
