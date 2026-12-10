@@ -41,6 +41,7 @@ if (!(await isAdminRequest(Astro.cookies))) return Astro.redirect('/login?next=/
     <div class="stat"><b id="sMk">-</b><span>마케팅 수신 동의</span></div>
   </div>
 
+  <div id="styleDist" style="font-size:13px;color:var(--text2);margin:-8px 0 16px"></div>
   <div class="panel">
     <h3>이용권 지급 (이메일)</h3>
     <div class="f">
@@ -55,7 +56,7 @@ if (!(await isAdminRequest(Astro.cookies))) return Astro.redirect('/login?next=/
   <div class="panel">
     <div class="tabs" id="tabs"></div>
     <div class="f" style="margin-bottom:10px"><input id="q" placeholder="이메일 검색" oninput="render()" style="flex:1"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>이메일</th><th>가입</th><th>마지막 접속</th><th>데모</th><th>만료일</th><th>출처</th><th>수신</th><th>관리</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>이메일</th><th>가입</th><th>마지막 접속</th><th>데모</th><th>스타일</th><th>만료일</th><th>출처</th><th>수신</th><th>관리</th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
 
   <div class="panel">
@@ -76,6 +77,8 @@ const now = () => Date.now();
 const day = s => s ? new Date(s).toISOString().slice(0,10) : '-';
 const ago = s => { if(!s) return '-'; const m=(now()-new Date(s))/60000; return m<60?Math.round(m)+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'; };
 const SRC = { payment:'결제', admin:'관리자 지급', code:'코드' };
+const STY_N = { scalp:'단타', swing:'스윙', long:'장기' }, EXP_N = { new:'입문', lt1:'1년↓', '1to3':'1~3년', gt3:'3년↑' }, LEV_N = { none:'현물', le5:'≤5x', gt5:'>5x' };
+const STY = m => m.trade_style ? `${STY_N[m.trade_style]} · ${EXP_N[m.experience]||''} · ${LEV_N[m.leverage]||''}<br><span style="color:var(--text3)">${(m.coins||[]).map(c=>c.replace('USDT','')).join(', ')}</span>` : (m.onboarded_at?'건너뜀':'-');
 const isAdm = m => D.admins.includes(m.email);
 function cat(m){ if(isAdm(m)) return 'active'; if(m.status==='suspended') return 'suspended'; if(!m.expires_at) return 'demo'; return new Date(m.expires_at)>now()?'active':'expired'; }
 async function api(body){ return (await fetch('/api/admin/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json(); }
@@ -89,6 +92,9 @@ async function load(){
   document.getElementById('sActive').textContent = activeCustomers;
   document.getElementById('sDemo').textContent = c.demo;
   document.getElementById('sConv').textContent = customers.length ? Math.round(customers.filter(m=>paidUsers.has(m.user_id)).length/customers.length*100)+'%' : '0%';
+  const sd = {scalp:0,swing:0,long:0}; customers.forEach(m=>{ if(sd[m.trade_style]!==undefined) sd[m.trade_style]++; });
+  const tot = sd.scalp+sd.swing+sd.long;
+  document.getElementById('styleDist').textContent = tot ? `회원 스타일: 단타 ${Math.round(sd.scalp/tot*100)}% · 스윙 ${Math.round(sd.swing/tot*100)}% · 장기 ${Math.round(sd.long/tot*100)}% (응답 ${tot}명)` : '회원 스타일: 아직 응답 없음';
   document.getElementById('sMk').textContent = customers.filter(m=>m.consent_marketing).length;
   const T = [['active','이용 중',c.active],['demo','데모 회원',c.demo],['expired','만료',c.expired],['suspended','정지',c.suspended]];
   document.getElementById('tabs').innerHTML = T.map(([k,l,n])=>`<button class="tab ${k===TAB?'on':''}" onclick="TAB='${k}';load()">${l} ${n}</button>`).join('');
@@ -100,14 +106,14 @@ function render(){
   const rows = D.members.filter(m=>cat(m)===TAB && m.email.includes(q));
   document.getElementById('tb').innerHTML = rows.length ? rows.map(m=>`<tr>
     <td class="e">${m.email}${D.admins.includes(m.email)?' <span class="pill">관리자</span>':''}</td>
-    <td>${day(m.created_at)}</td><td>${ago(m.last_seen_at)}</td><td>${m.demo_views||0}회</td>
+    <td>${day(m.created_at)}</td><td>${ago(m.last_seen_at)}</td><td>${m.demo_views||0}회</td><td>${STY(m)}</td>
     <td>${isAdm(m)?'무제한':day(m.expires_at)}</td><td>${isAdm(m)?'관리자':(SRC[m.source]||'-')}</td><td>${m.consent_marketing?'✓':''}</td>
     <td style="white-space:nowrap">${isAdm(m)?'':`
       <button class="b s" onclick="quick('${m.email}')">+기간</button>
       <button class="b g s" onclick="setExp('${m.user_id}','${day(m.expires_at)}')">만료일</button>
       ${m.status==='suspended'?`<button class="b g s" onclick="act('unsuspend','${m.user_id}')">정지해제</button>`:`<button class="b r s" onclick="act('suspend','${m.user_id}')">정지</button>`}
       ${cat(m)==='active'?`<button class="b r s" onclick="if(confirmRevoke())act('revoke','${m.user_id}')">회수</button>`:''}`}
-    </td></tr>`).join('') : '<tr><td colspan="8" style="text-align:center;padding:24px">없음</td></tr>';
+    </td></tr>`).join('') : '<tr><td colspan="9" style="text-align:center;padding:24px">없음</td></tr>';
 }
 function renderCodes(){
   document.getElementById('cb').innerHTML = D.codes.length ? D.codes.map(c=>`<tr><td class="e" style="font-family:monospace">${c.code}</td><td>${c.months}개월</td><td>${c.note||''}</td>

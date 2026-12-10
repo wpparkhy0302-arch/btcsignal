@@ -1,0 +1,152 @@
+---
+import Simple from '../layouts/Simple.astro';
+import { getMe, safeNext } from '../lib/auth';
+import { accessOf } from '../lib/db';
+const next = safeNext(Astro.url.searchParams.get('next'));
+const me = await getMe(Astro.cookies);
+if (!me) return Astro.redirect(`/login?next=${encodeURIComponent(next)}`);
+const isMember = accessOf(me.member, me.admin) === 'full';
+---
+<Simple title="Trading style">
+<style is:global>
+  html:not(.lang-ko) .ko, html.lang-ko .en{display:none}
+  .q{display:none}.q.on{display:block}
+  .step{font-size:12px;color:var(--green);font-weight:700;letter-spacing:1px;margin-bottom:6px}
+  .bar{height:4px;background:var(--border);border-radius:4px;margin-bottom:22px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);transition:width .3s}
+  .opt{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:14px 16px;margin-bottom:10px;font-size:15px;cursor:pointer;font-family:inherit;transition:border-color .15s}
+  .opt:hover{border-color:var(--green)}.opt.sel{border-color:var(--green);background:rgba(6,182,107,.1)}
+  .skip{background:none;border:none;color:var(--text3);font-size:13px;cursor:pointer;margin-top:10px;font-family:inherit}
+  .type{font-size:13px;color:var(--text2)}.type b{display:block;font-size:26px;color:var(--text);margin:4px 0 14px}
+  .why{list-style:none;margin:16px 0 22px}.why li{padding:10px 0 10px 28px;position:relative;font-size:14px;color:var(--text2);border-bottom:1px solid var(--border)}
+  .why li:before{content:'✓';position:absolute;left:4px;color:var(--green);font-weight:800}.why li b{color:var(--text)}
+</style>
+<div class="center"><div class="card">
+  <div class="logo">₿</div>
+  <div id="quiz">
+    <div class="bar"><i id="prog" style="width:20%"></i></div>
+
+    <div class="q on" data-k="experience">
+      <div class="step">1 / 5</div>
+      <h1><span class="en">How long have you been trading?</span><span class="ko">트레이딩 경험이 얼마나 되나요?</span></h1>
+      <p class="sub"><span class="en">We'll set up the analyzer to fit you.</span><span class="ko">답에 맞춰 분석 화면을 세팅해 드려요.</span></p>
+      <button class="opt" data-v="new"><span class="en">Just getting started</span><span class="ko">이제 막 시작했어요</span></button>
+      <button class="opt" data-v="lt1"><span class="en">Less than a year</span><span class="ko">1년 미만</span></button>
+      <button class="opt" data-v="1to3"><span class="en">1–3 years</span><span class="ko">1~3년</span></button>
+      <button class="opt" data-v="gt3"><span class="en">More than 3 years</span><span class="ko">3년 이상</span></button>
+    </div>
+
+    <div class="q" data-k="coins" data-multi="1">
+      <div class="step">2 / 5</div>
+      <h1><span class="en">Which coins do you watch?</span><span class="ko">주로 보는 코인은?</span></h1>
+      <p class="sub"><span class="en">Pick all that apply.</span><span class="ko">여러 개 골라도 돼요.</span></p>
+      <button class="opt" data-v="BTCUSDT">₿ Bitcoin (BTC)</button>
+      <button class="opt" data-v="ETHUSDT">Ξ Ethereum (ETH)</button>
+      <button class="opt" data-v="SOLUSDT">◎ Solana (SOL)</button>
+      <button class="opt" data-v="BNBUSDT">◆ BNB</button>
+      <button class="btn btn-green" id="coinsNext" style="margin-top:6px" disabled><span class="en">Next</span><span class="ko">다음</span></button>
+    </div>
+
+    <div class="q" data-k="trade_style">
+      <div class="step">3 / 5</div>
+      <h1><span class="en">What's your trading style?</span><span class="ko">매매 스타일은?</span></h1>
+      <p class="sub"><span class="en">How long do you usually hold a position?</span><span class="ko">포지션을 보통 얼마나 들고 있나요?</span></p>
+      <button class="opt" data-v="scalp"><span class="en">Minutes to hours (scalping / day trading)</span><span class="ko">몇 분~몇 시간 (단타)</span></button>
+      <button class="opt" data-v="swing"><span class="en">A few days (swing trading)</span><span class="ko">며칠 (스윙)</span></button>
+      <button class="opt" data-v="long"><span class="en">Weeks or longer (position trading)</span><span class="ko">몇 주 이상 (장기)</span></button>
+    </div>
+
+    <div class="q" data-k="leverage">
+      <div class="step">4 / 5</div>
+      <h1><span class="en">Do you use leverage?</span><span class="ko">레버리지를 쓰나요?</span></h1>
+      <p class="sub"><span class="en">This sets how strongly we show risk warnings.</span><span class="ko">리스크 안내 강도를 맞추는 데 써요.</span></p>
+      <button class="opt" data-v="none"><span class="en">No, spot only</span><span class="ko">안 써요 (현물만)</span></button>
+      <button class="opt" data-v="le5"><span class="en">Up to 5x</span><span class="ko">5배 이하</span></button>
+      <button class="opt" data-v="gt5"><span class="en">More than 5x</span><span class="ko">5배 초과</span></button>
+    </div>
+
+    <div class="q" data-k="goal">
+      <div class="step">5 / 5</div>
+      <h1><span class="en">What do you want from BTC Signal AI?</span><span class="ko">BTC Signal AI로 뭘 하고 싶나요?</span></h1>
+      <p class="sub"><span class="en">Last one!</span><span class="ko">마지막 질문이에요!</span></p>
+      <button class="opt" data-v="reference"><span class="en">A second opinion before I trade</span><span class="ko">매매 전에 참고할 근거</span></button>
+      <button class="opt" data-v="learn"><span class="en">Learn to read charts and indicators</span><span class="ko">차트·지표 공부</span></button>
+      <button class="opt" data-v="bot"><span class="en">Ideas for my own trading bot</span><span class="ko">자동매매 전략 연구</span></button>
+    </div>
+
+    <button class="skip" id="skip"><span class="en">Skip for now</span><span class="ko">나중에 할게요</span></button>
+  </div>
+
+  <div id="result" style="display:none"></div>
+</div></div>
+
+<script is:inline define:vars={{ next, isMember }}>
+if ((navigator.language || '').toLowerCase().startsWith('ko')) document.documentElement.classList.add('lang-ko');
+const KO = document.documentElement.classList.contains('lang-ko');
+const qs = [...document.querySelectorAll('.q')];
+const ans = { coins: [] };
+let i = 0;
+function go(n) { qs[i].classList.remove('on'); i = n; qs[i].classList.add('on'); document.getElementById('prog').style.width = ((i + 1) / qs.length * 100) + '%'; }
+qs.forEach((q, idx) => q.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
+  const k = q.dataset.k, v = b.dataset.v;
+  if (q.dataset.multi) {
+    b.classList.toggle('sel');
+    ans.coins = [...q.querySelectorAll('.opt.sel')].map(x => x.dataset.v);
+    document.getElementById('coinsNext').disabled = !ans.coins.length;
+    return;
+  }
+  ans[k] = v; b.classList.add('sel');
+  setTimeout(() => idx < qs.length - 1 ? go(idx + 1) : finish(), 180);
+})));
+document.getElementById('coinsNext').addEventListener('click', () => go(2));
+document.getElementById('skip').addEventListener('click', async () => {
+  await fetch('/api/me/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skip: true }) });
+  location.href = next;
+});
+
+const T = KO ? {
+  you: '당신은', types: { scalp: '단타 트레이더', swing: '스윙 트레이더', long: '포지션 트레이더' },
+  lead: { scalp: '빠르게 들어가고 빠르게 나오는 당신에게 필요한 건 BTC Signal AI예요.', swing: '며칠 단위로 흐름을 타는 당신에게 필요한 건 BTC Signal AI예요.', long: '큰 추세를 보는 당신에게 필요한 건 BTC Signal AI예요.' },
+  tf: { scalp: '15분봉', swing: '4시간봉', long: '일봉' },
+  r1: (tf, c) => `<b>${c} ${tf}</b> 기준 방향(롱/숏)과 신뢰도를 열자마자 한눈에`,
+  r2: '<b>진입가·목표가·손절가</b>를 변동성(ATR) 기준으로 자동 계산',
+  r3: { new: '<b>지표 15개를 한 장으로 요약</b>해서 차트를 몰라도 지금 상황이 보여요', lt1: '<b>지표 15개를 한 장으로 요약</b>해서 놓치는 신호가 줄어요', '1to3': '<b>RSI·MACD·ADX·볼린저까지 15개 지표</b>를 매번 직접 볼 필요 없이 한 번에', gt3: '<b>15개 지표 교차 확인</b>을 몇 초 만에. 내 판단을 검증하는 두 번째 눈' },
+  r4: { none: '현물 매매에 맞는 <b>진입 타이밍</b> 참고', le5: '레버리지에 맞춘 <b>손절 라인과 리스크 안내</b>', gt5: '고배율일수록 중요한 <b>손절 라인과 강화된 리스크 경고</b>' },
+  goal: { reference: '매매 버튼 누르기 전, 근거를 한 번 더 확인하세요.', learn: '매일 보면서 지표 읽는 눈이 자연스럽게 길러져요.', bot: '신호가 어떤 지표 조합으로 나오는지 보면서 전략 아이디어를 얻으세요.' },
+  demo: '무료 데모로 내 스타일 분석 보기', buy: '전체 분석 열기', start: '내 맞춤 분석 시작하기',
+  note: '분석은 참고용 정보이며 투자 조언이 아니에요.'
+} : {
+  you: 'You are a', types: { scalp: 'Day Trader', swing: 'Swing Trader', long: 'Position Trader' },
+  lead: { scalp: "You move fast, in and out. What you need is BTC Signal AI.", swing: "You ride moves over a few days. What you need is BTC Signal AI.", long: "You trade the big trend. What you need is BTC Signal AI." },
+  tf: { scalp: '15m', swing: '4h', long: '1D' },
+  r1: (tf, c) => `Direction (long/short) and confidence for <b>${c} on the ${tf} chart</b>, the moment you open it`,
+  r2: '<b>Entry, target and stop-loss</b> auto-calculated from volatility (ATR)',
+  r3: { new: '<b>15 indicators summarized on one card</b>, so you see what matters without chart expertise', lt1: '<b>15 indicators summarized on one card</b>, so fewer signals slip past you', '1to3': '<b>RSI, MACD, ADX, Bollinger and more, 15 in total</b>, without checking each one yourself', gt3: '<b>Cross-check 15 indicators in seconds</b>. A second pair of eyes on your own read' },
+  r4: { none: '<b>Entry timing</b> reference for spot trades', le5: '<b>Stop-loss levels and risk notes</b> sized for leverage', gt5: '<b>Stop-loss levels and stronger risk warnings</b>, which matter most at high leverage' },
+  goal: { reference: 'Check your reasons one more time before you hit buy or sell.', learn: 'Look at it daily and you will learn to read indicators naturally.', bot: 'See which indicator combinations produce each signal and borrow ideas for your strategy.' },
+  demo: 'See my style in the free demo', buy: 'Unlock full analysis', start: 'Start my personalized analysis',
+  note: 'Analysis is for information only, not investment advice.'
+};
+
+async function finish() {
+  await fetch('/api/me/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ans) });
+  const st = ans.trade_style || 'swing', coin = (ans.coins[0] || 'BTCUSDT').replace('USDT', '');
+  document.getElementById('quiz').style.display = 'none';
+  document.getElementById('result').style.display = 'block';
+  document.getElementById('result').innerHTML = `
+    <div class="type">${T.you}<b>${T.types[st]}</b></div>
+    <h1 style="font-size:20px;line-height:1.4">${T.lead[st]}</h1>
+    <ul class="why">
+      <li>${T.r1(T.tf[st], coin)}</li>
+      <li>${T.r2}</li>
+      <li>${T.r3[ans.experience] || T.r3.lt1}</li>
+      <li>${T.r4[ans.leverage] || T.r4.none}</li>
+    </ul>
+    <p class="sub" style="margin-bottom:18px">${T.goal[ans.goal] || ''}</p>
+    ${isMember
+      ? `<a class="btn btn-green" href="${next}">${T.start} →</a>`
+      : `<a class="btn btn-green" href="/analyzer">${T.demo} →</a>
+         <a class="btn btn-ghost" style="margin-top:10px" href="/#pricing">${T.buy}</a>`}
+    <p class="muted" style="margin-top:16px">${T.note}</p>`;
+}
+</script>
+</Simple>

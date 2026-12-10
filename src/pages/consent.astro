@@ -38,7 +38,7 @@ if (!user) return Astro.redirect(`/login?next=${encodeURIComponent(next)}`);
       const res = await fetch('/api/me/consent', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ terms:$('terms').checked, risk:$('risk').checked, age:$('age').checked, marketing:$('marketing').checked }) });
       const d = await res.json().catch(() => ({}));
-      if (d.ok) location.href = next; else { $('err').textContent = d.msg || 'Something went wrong.'; sync(); }
+      if (d.ok) location.href = '/onboarding?next=' + encodeURIComponent(next); else { $('err').textContent = d.msg || 'Something went wrong.'; sync(); }
     });
   </script>
 </Simple>
