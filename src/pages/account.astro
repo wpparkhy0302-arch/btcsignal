@@ -1,0 +1,49 @@
+---
+import Simple from '../layouts/Simple.astro';
+import { getMe } from '../lib/auth';
+import { accessOf } from '../lib/db';
+const me = await getMe(Astro.cookies);
+if (!me) return Astro.redirect('/login?next=/account');
+const access = accessOf(me.member, me.admin);
+const exp = me.member?.expires_at ? new Date(me.member.expires_at).toISOString().slice(0, 10) : null;
+const label = me.admin ? 'Admin · unlimited' : access === 'full' ? `Active until ${exp}` : access === 'expired' ? `Expired on ${exp}` : access === 'suspended' ? 'Suspended' : 'Free demo';
+---
+<Simple title="My account">
+  <div class="center"><div class="card">
+    <div class="logo">₿</div>
+    <h1>My account</h1>
+    <p class="sub">{me.user.email}</p>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px">
+      <div class="muted" style="text-transform:uppercase;letter-spacing:1px;color:var(--green)">Membership</div>
+      <div style="font-size:18px;font-weight:700">{label}</div>
+    </div>
+    <a class="btn btn-green" href="/analyzer">Open Analyzer →</a>
+    {!me.admin && <a class="btn btn-ghost" style="margin-top:10px" href="/#pricing">{access === 'full' ? 'Extend membership' : 'Buy membership'}</a>}
+    {me.admin && <a class="btn btn-ghost" style="margin-top:10px" href="/admin/members">Admin · Members</a>}
+
+    <div style="margin-top:26px;font-weight:700">Have a code?</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <input id="code" placeholder="Enter code" style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:11px 12px;color:var(--text);font-family:'IBM Plex Mono',monospace;text-transform:uppercase">
+      <button class="btn btn-ghost" id="redeem" style="width:auto">Apply</button>
+    </div>
+    <p class="err" id="msg"></p>
+
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;color:var(--text2)">
+      <input type="checkbox" id="mk" checked={!!me.member?.consent_marketing} style="accent-color:var(--green)"> Email me news and offers (optional)
+    </label>
+    <p class="muted" style="margin-top:22px"><a href="/auth/logout">Sign out</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a></p>
+  </div></div>
+  <script>
+    const msg = document.getElementById('msg') as HTMLElement;
+    document.getElementById('redeem')!.addEventListener('click', async () => {
+      const code = (document.getElementById('code') as HTMLInputElement).value;
+      msg.style.color = ''; msg.textContent = 'Checking...';
+      const d = await (await fetch('/api/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json().catch(() => ({}));
+      if (d.ok) { msg.style.color = 'var(--green)'; msg.textContent = `+${d.months} month(s) added!`; setTimeout(() => location.reload(), 1200); }
+      else msg.textContent = d.msg || 'Could not apply code.';
+    });
+    document.getElementById('mk')!.addEventListener('change', (e) => {
+      fetch('/api/me/consent', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marketing: (e.target as HTMLInputElement).checked }) });
+    });
+  </script>
+</Simple>

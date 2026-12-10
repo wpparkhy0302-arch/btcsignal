@@ -1,0 +1,42 @@
+---
+import Simple from '../layouts/Simple.astro';
+import { getUser, safeNext } from '../lib/auth';
+const next = safeNext(Astro.url.searchParams.get('next'));
+const user = await getUser(Astro.cookies);
+if (!user) return Astro.redirect(`/login?next=${encodeURIComponent(next)}`);
+---
+<Simple title="Agreements">
+  <div class="center"><div class="card">
+    <div class="logo">₿</div>
+    <h1>Before you start</h1>
+    <p class="sub">Signed in as <b>{user.email}</b>. Please review and accept the items below. · 아래 항목에 동의해 주세요.</p>
+    <style>
+      .row{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;color:var(--text2)}
+      .row input{margin-top:3px;width:18px;height:18px;accent-color:var(--green);flex-shrink:0}
+      .row.all{color:var(--text);font-weight:700}
+      .tag{font-size:11px;font-weight:700;margin-right:4px}.req{color:var(--green)}.opt{color:var(--text3)}
+    </style>
+    <label class="row all"><input type="checkbox" id="all"> Agree to all · 전체 동의</label>
+    <label class="row"><input type="checkbox" class="c" id="terms"><span><span class="tag req">[Required]</span> I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>. · 이용약관 및 개인정보처리방침 동의</span></label>
+    <label class="row"><input type="checkbox" class="c" id="risk"><span><span class="tag req">[Required]</span> I understand this service provides automated technical analysis for information only, not investment advice, and I am solely responsible for any trading losses. · 투자 조언이 아니며 손실 책임은 본인에게 있음을 확인</span></label>
+    <label class="row"><input type="checkbox" class="c" id="age"><span><span class="tag req">[Required]</span> I am 19 years of age or older. · 만 19세 이상</span></label>
+    <label class="row"><input type="checkbox" class="c" id="marketing"><span><span class="tag opt">[Optional]</span> Send me news, discounts and event offers by email. You can opt out anytime. · 할인·이벤트 소식 이메일 수신 (선택)</span></label>
+    <button class="btn btn-green" id="go" style="margin-top:20px" disabled>Continue</button>
+    <p class="err" id="err"></p>
+  </div></div>
+  <script define:vars={{ next }}>
+    const req = ['terms','risk','age'];
+    const $ = id => document.getElementById(id);
+    const all = $('all'), boxes = [...document.querySelectorAll('.c')];
+    function sync(){ $('go').disabled = !req.every(id => $(id).checked); all.checked = boxes.every(b => b.checked); }
+    all.addEventListener('change', () => { boxes.forEach(b => b.checked = all.checked); sync(); });
+    boxes.forEach(b => b.addEventListener('change', sync));
+    $('go').addEventListener('click', async () => {
+      $('go').disabled = true; $('err').textContent = '';
+      const res = await fetch('/api/me/consent', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ terms:$('terms').checked, risk:$('risk').checked, age:$('age').checked, marketing:$('marketing').checked }) });
+      const d = await res.json().catch(() => ({}));
+      if (d.ok) location.href = next; else { $('err').textContent = d.msg || 'Something went wrong.'; sync(); }
+    });
+  </script>
+</Simple>

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { grantMonths } from '../../../lib/db';
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -8,21 +9,6 @@ const supabase = createClient(
 );
 
 const IPN_SECRET = process.env.NOWPAYMENTS_IPN_SECRET;
-
-const PLAN_MONTHS: Record<string, number> = {
-  '1month': 1,
-  '3month': 3,
-  '12month': 12,
-};
-
-// 관리자 발급 키와 같은 형식 (BTCAI-XXXX-XXXX-XXXX), 암호학적 난수 사용
-function generateLicenseKey(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const seg = () => Array.from({ length: 4 }, () =>
-    chars[crypto.randomBytes(1)[0] % chars.length]
-  ).join('');
-  return `BTCAI-${seg()}-${seg()}-${seg()}`;
-}
 
 // NOWPayments IPN 서명 규칙: 객체 키를 알파벳순으로 (중첩까지) 정렬한 JSON에 HMAC-SHA512
 function sortObject(value: any): any {
@@ -69,74 +55,43 @@ export const POST: APIRoute = async ({ request }) => {
       return new Response('OK', { status: 200 });
     }
 
-    // order_id 파싱: btcai_1month_1234567890
-    const parts = (payment.order_id || '').split('_');
-    const plan = parts[1] || '1month';
-    const months = PLAN_MONTHS[plan] || 1;
-
-    // 만료일 계산
-    const expiresAt = new Date();
-    expiresAt.setMonth(expiresAt.getMonth() + months);
-
-    // 중복 처리 방지: payment_id 확인
     const paymentId = String(payment.payment_id);
-    const { data: existing, error: lookupError } = await supabase
-      .from('licenses')
-      .select('id')
-      .eq('payment_id', paymentId)
-      .maybeSingle();
-
-    if (lookupError) {
-      console.error('DB lookup error:', lookupError.message);
+    const { data: order, error: orderErr } = await supabase
+      .from('orders').select('*').eq('order_id', payment.order_id || '').maybeSingle();
+    if (orderErr) {
+      console.error('DB lookup error:', orderErr.message);
       return new Response('DB Error', { status: 500 }); // NOWPayments가 나중에 다시 보냄
     }
-
-    if (existing) {
-      console.log('Already processed:', payment.payment_id);
+    if (!order) {
+      console.error('Unknown order:', payment.order_id);
+      return new Response('OK', { status: 200 });
+    }
+    if (order.paid_at) {
+      console.log('Already processed:', payment.order_id);
       return new Response('OK', { status: 200 });
     }
 
-    // 라이선스 키 생성 (중복 없을 때까지)
-    let licenseKey = '';
-    let attempts = 0;
-    while (attempts < 5) {
-      licenseKey = generateLicenseKey();
-      const { data: dup } = await supabase
-        .from('licenses')
-        .select('id')
-        .eq('key', licenseKey)
-        .maybeSingle();
-      if (!dup) break;
-      attempts++;
+    // 먼저 주문을 "결제됨"으로 잠가서 중복 연장 방지
+    const { data: locked } = await supabase.from('orders')
+      .update({ paid_at: new Date().toISOString(), payment_id: paymentId, status: 'paid' })
+      .eq('order_id', order.order_id).is('paid_at', null)
+      .select('order_id').maybeSingle();
+    if (!locked) return new Response('OK', { status: 200 });
+
+    if (!order.user_id) {
+      console.error('Order has no user:', order.order_id);
+      return new Response('OK', { status: 200 });
     }
-
-    // DB 저장
-    const { error } = await supabase
-      .from('licenses')
-      .insert({
-        key: licenseKey,
-        plan: plan,
-        status: 'active',
-        payment_id: paymentId,
-        payment_amount: payment.price_amount,
-        payment_currency: payment.price_currency,
-        buyer_email: payment.payer_email || null,
-        issued_at: new Date().toISOString(),
-        expires_at: expiresAt.toISOString(),
-        max_devices: 2,
-        notes: `order:${payment.order_id || ''}`, // 결제 완료 페이지에서 키를 찾을 때 사용
-      });
-
-    if (error) {
-      console.error('DB insert error:', error);
-      return new Response('DB Error', { status: 500 });
+    let expiresAt = '';
+    try {
+      expiresAt = await grantMonths(order.user_id, order.months, order.plan, 'payment');
+    } catch (err) {
+      // 연장 실패 시 잠금을 풀어서 NOWPayments 재전송 때 다시 처리되게 함
+      await supabase.from('orders').update({ paid_at: null, status: 'created' }).eq('order_id', order.order_id);
+      console.error('Grant failed:', String(err));
+      return new Response('Grant Error', { status: 500 });
     }
-
-    console.log(`✅ License created: ${licenseKey} for plan ${plan}`);
-
-    // TODO: 이메일 발송 (Resend API)
-    // if (payment.payer_email) { await sendLicenseEmail(payment.payer_email, licenseKey, plan, expiresAt); }
-
+    console.log(`✅ Membership extended: ${order.email} → ${expiresAt} (${order.plan})`);
     return new Response('OK', { status: 200 });
 
   } catch (e) {
