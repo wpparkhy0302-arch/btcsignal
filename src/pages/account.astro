@@ -18,7 +18,7 @@ const label = me.admin ? 'Admin · unlimited' : access === 'full' ? `Active unti
       <div style="font-size:18px;font-weight:700">{label}</div>
     </div>
     <a class="btn btn-green" href="/analyzer">Open Analyzer →</a>
-    {!me.admin && <a class="btn btn-ghost" style="margin-top:10px" href="/#pricing">{access === 'full' ? 'Extend membership' : 'Buy membership'}</a>}
+    {!me.admin && <a class="btn btn-ghost" style="margin-top:10px" href="/signal#pricing">{access === 'full' ? 'Extend membership' : 'Buy membership'}</a>}
     {me.admin && <a class="btn btn-ghost" style="margin-top:10px" href="/admin/members">Admin · Members</a>}
 
     <div style="margin-top:26px;font-weight:700">Have a code?</div>
