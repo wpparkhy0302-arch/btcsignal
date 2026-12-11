@@ -77,8 +77,13 @@ const now = () => Date.now();
 const day = s => s ? new Date(s).toISOString().slice(0,10) : '-';
 const ago = s => { if(!s) return '-'; const m=(now()-new Date(s))/60000; return m<60?Math.round(m)+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'; };
 const SRC = { payment:'결제', admin:'관리자 지급', code:'코드' };
-const STY_N = { scalp:'단타', swing:'스윙', long:'장기' }, EXP_N = { new:'입문', lt1:'1년↓', '1to3':'1~3년', gt3:'3년↑' }, LEV_N = { none:'현물', le5:'≤5x', gt5:'>5x' };
-const STY = m => m.trade_style ? `${STY_N[m.trade_style]} · ${EXP_N[m.experience]||''} · ${LEV_N[m.leverage]||''}<br><span style="color:var(--text3)">${(m.coins||[]).map(c=>c.replace('USDT','')).join(', ')}</span>` : (m.onboarded_at?'건너뜀':'-');
+const STY_N = { scalp:'단타 (몇 분~몇 시간)', swing:'스윙 (며칠)', long:'장기 (몇 주 이상)' };
+const EXP_N = { new:'경험: 이제 막 시작', lt1:'경험: 1년 미만', '1to3':'경험: 1~3년', gt3:'경험: 3년 이상' };
+const LEV_N = { none:'레버리지: 안 씀 (현물)', le5:'레버리지: 5배 이하', gt5:'레버리지: 5배 초과' };
+const GOAL_N = { reference:'목적: 매매 전 참고', learn:'목적: 차트·지표 공부', bot:'목적: 자동매매 연구' };
+const STY = m => m.trade_style
+  ? `<b style="color:var(--text)">${STY_N[m.trade_style]}</b><br>${[EXP_N[m.experience],LEV_N[m.leverage],GOAL_N[m.goal]].filter(Boolean).join('<br>')}<br><span style="color:var(--text3)">코인: ${(m.coins||[]).map(c=>c.replace('USDT','')).join(', ')||'-'}</span>`
+  : (m.onboarded_at ? '건너뜀' : '-');
 const isAdm = m => D.admins.includes(m.email);
 function cat(m){ if(isAdm(m)) return 'active'; if(m.status==='suspended') return 'suspended'; if(!m.expires_at) return 'demo'; return new Date(m.expires_at)>now()?'active':'expired'; }
 async function api(body){ return (await fetch('/api/admin/members',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json(); }
@@ -106,7 +111,7 @@ function render(){
   const rows = D.members.filter(m=>cat(m)===TAB && m.email.includes(q));
   document.getElementById('tb').innerHTML = rows.length ? rows.map(m=>`<tr>
     <td class="e">${m.email}${D.admins.includes(m.email)?' <span class="pill">관리자</span>':''}</td>
-    <td>${day(m.created_at)}</td><td>${ago(m.last_seen_at)}</td><td>${m.demo_views||0}회</td><td>${STY(m)}</td>
+    <td>${day(m.created_at)}</td><td>${ago(m.last_seen_at)}</td><td>${m.demo_views||0}회</td><td style="font-size:12px;line-height:1.5;min-width:170px">${STY(m)}</td>
     <td>${isAdm(m)?'무제한':day(m.expires_at)}</td><td>${isAdm(m)?'관리자':(SRC[m.source]||'-')}</td><td>${m.consent_marketing?'✓':''}</td>
     <td style="white-space:nowrap">${isAdm(m)?'':`
       <button class="b s" onclick="quick('${m.email}')">+기간</button>
