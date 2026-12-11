@@ -50,7 +50,7 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
         order_description: `BTC Signal AI - ${planData.label}`,
         ipn_callback_url: `${BASE_URL}/api/payment/webhook`,
         success_url: `${BASE_URL}/payment/success?order=${orderId}`,
-        cancel_url: `${BASE_URL}/#pricing`,
+        cancel_url: `${BASE_URL}/signal#pricing`,
         is_fixed_rate: false,
         is_fee_paid_by_user: false,
       }),

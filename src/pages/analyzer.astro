@@ -224,7 +224,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
     <div class="lg-title" id="lgTitle">Sign in to continue</div>
     <div class="lg-sub" id="lgSub">Sign in with Google to try the free demo.<br>Members get the full analysis on the same account.</div>
     <a class="lg-btn" id="lgBtn" href="/login?next=/analyzer" style="display:block;text-align:center;text-decoration:none;background:#fff;color:#1f2937">Continue with Google</a>
-    <a class="lg-btn" id="lgBuy" href="/#pricing" style="display:none;text-align:center;text-decoration:none;margin-top:10px">View plans</a>
+    <a class="lg-btn" id="lgBuy" href="/signal#pricing" style="display:none;text-align:center;text-decoration:none;margin-top:10px">View plans</a>
     <div class="lg-error" id="lgError"></div>
     <div class="lg-info">No license key needed. Just sign in with the same Google account.<br>Support: <a href="https://t.me/BTC_SIGNAL_AI" style="color:inherit">Telegram</a></div>
   </div>
@@ -322,7 +322,7 @@ function showGate(title, sub, showBuy) {
 }
 
 // "Buy" buttons inside the analyzer go to plans
-function showLicenseGate() { location.href = '/#pricing'; }
+function showLicenseGate() { location.href = '/signal#pricing'; }
 
 function renderAccountBar() {
   const el = document.getElementById('acctBar');
